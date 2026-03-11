@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>أداة جدول الجامعة</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f5f5f5;padding:30px;margin:0}
+.container{max-width:700px;margin:auto;background:white;padding:20px;border-radius:10px;box-shadow:0 5px 15px rgba(0,0,0,.1)}
+h2{margin-top:0}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+input,button{padding:10px;border-radius:6px;border:1px solid #ccc;font-size:16px;box-sizing:border-box}
+button{background:#2563eb;color:white;border:none;cursor:pointer}
+button:hover{opacity:.95}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.actions button{flex:1;min-width:180px}
+#shareLink{margin-top:10px;width:100%}
+.message{margin-top:10px;font-size:14px;color:#166534;min-height:20px}
+table{width:100%;border-collapse:collapse;margin-top:20px}
+th,td{border:1px solid #ddd;padding:10px;text-align:center}
+th{background:#2563eb;color:white}
+.small-note{font-size:13px;color:#666;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>📚 جدول الجامعة</h2>
+
+<div class="form-grid">
+  <input id="subject" placeholder="المادة">
+  <input id="day" placeholder="اليوم">
+  <input id="time" placeholder="الوقت">
+  <input id="room" placeholder="القاعة">
+</div>
+
+<div class="actions">
+  <button type="button" onclick="addRow()">إضافة</button>
+  <button type="button" onclick="generateLink()">🔗 إنشاء رابط للمشاركة</button>
+  <button type="button" onclick="shareWhatsApp()">📲 مشاركة واتساب</button>
+</div>
+
+<input id="shareLink" placeholder="سيظهر الرابط هنا" readonly>
+<div id="message" class="message"></div>
+<div class="small-note">إذا كان الرابط طويلاً فهذا طبيعي، لأنه يحمل الجدول نفسه داخله ويفتح بدون استضافة خارجية.</div>
+
+<table>
+<thead>
+<tr>
+<th>المادة</th>
+<th>اليوم</th>
+<th>الوقت</th>
+<th>القاعة</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+</div>
+
+<script>
+function showMessage(text, isError = false) {
+  const message = document.getElementById('message');
+  message.textContent = text;
+  message.style.color = isError ? '#b91c1c' : '#166534';
+}
+
+function getTableData() {
+  const rows = [...document.querySelectorAll('#tableBody tr')];
+  return rows.map(row => [...row.children].map(cell => cell.textContent));
+}
+
+function renderTable(data) {
+  const tableBody = document.getElementById('tableBody');
+  let html = '';
+
+  data.forEach(row => {
+    if (!Array.isArray(row) || row.length < 4) return;
+    html += `<tr>
+      <td>${escapeHtml(row[0])}</td>
+      <td>${escapeHtml(row[1])}</td>
+      <td>${escapeHtml(row[2])}</td>
+      <td>${escapeHtml(row[3])}</td>
+    </tr>`;
+  });
+
+  tableBody.innerHTML = html;
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function addRow(){
+  const subject = document.getElementById('subject').value.trim();
+  const day = document.getElementById('day').value.trim();
+  const time = document.getElementById('time').value.trim();
+  const room = document.getElementById('room').value.trim();
+
+  if(!subject || !day || !time || !room) {
+    showMessage('فضلاً عبّئ جميع الحقول.', true);
+    return;
+  }
+
+  const data = getTableData();
+  data.push([subject, day, time, room]);
+  renderTable(data);
+  saveTable();
+  clearInputs();
+  showMessage('تمت إضافة المادة بنجاح.');
+}
+
+function clearInputs(){
+  document.getElementById('subject').value='';
+  document.getElementById('day').value='';
+  document.getElementById('time').value='';
+  document.getElementById('room').value='';
+}
+
+function saveTable(){
+  localStorage.setItem('schedule', JSON.stringify(getTableData()));
+}
+
+function loadTable(){
+  try {
+    const data = JSON.parse(localStorage.getItem('schedule') || '[]');
+    if (Array.isArray(data) && data.length > 0) {
+      renderTable(data);
+    }
+  } catch (error) {
+    console.error('Failed to load table from localStorage:', error);
+    showMessage('تعذر تحميل البيانات المحفوظة.', true);
+  }
+}
+
+function encodeBase64Unicode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  const chunkSize = 0x8000;
+
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+
+  return btoa(binary);
+}
+
+function decodeBase64Unicode(base64) {
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function buildSharePage(data) {
+  const rowsHtml = data
+    .filter(row => Array.isArray(row) && row.length >= 4)
+    .map(row => `
+      <tr>
+        <td>${escapeHtml(row[0])}</td>
+        <td>${escapeHtml(row[1])}</td>
+        <td>${escapeHtml(row[2])}</td>
+        <td>${escapeHtml(row[3])}</td>
+      </tr>`)
+    .join('');
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>جدول مشارك</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f5f5f5;padding:30px;margin:0}
+.container{max-width:700px;margin:auto;background:white;padding:20px;border-radius:10px;box-shadow:0 5px 15px rgba(0,0,0,.1)}
+h2{margin-top:0}
+table{width:100%;border-collapse:collapse;margin-top:20px}
+th,td{border:1px solid #ddd;padding:10px;text-align:center}
+th{background:#2563eb;color:white}
+.note{font-size:13px;color:#666;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="container">
+<h2>📚 جدول الجامعة</h2>
+<table>
+<thead>
+<tr>
+<th>المادة</th>
+<th>اليوم</th>
+<th>الوقت</th>
+<th>القاعة</th>
+</tr>
+</thead>
+<tbody>${rowsHtml}</tbody>
+</table>
+<div class="note">تم إنشاء هذه الصفحة من أداة الجدول.</div>
+</div>
+</body>
+</html>`;
+}
+
+function generateLink(){
+  try {
+    const data = getTableData();
+    if (data.length === 0) {
+      showMessage('أضف صفاً واحداً على الأقل قبل إنشاء الرابط.', true);
+      return;
+    }
+
+    const sharePage = buildSharePage(data);
+    const link = `data:text/html;charset=utf-8,${encodeURIComponent(sharePage)}`;
+
+    const shareInput = document.getElementById('shareLink');
+    shareInput.value = link;
+    shareInput.select();
+    shareInput.setSelectionRange(0, link.length);
+
+    window.generatedShareLink = link;
+
+    showMessage('تم إنشاء رابط المشاركة. يمكنك نسخه أو مشاركته.');
+  } catch (error) {
+    console.error('Failed to generate share link:', error);
+    showMessage('تعذر إنشاء رابط المشاركة.', true);
+  }
+}
+
+function shareWhatsApp(){
+  try{
+    if(!window.generatedShareLink){
+      generateLink();
+    }
+
+    const link = window.generatedShareLink;
+    if(!link){
+      showMessage('أنشئ الرابط أولاً.', true);
+      return;
+    }
+
+    const text = encodeURIComponent('هذا هو جدولي الجامعي 📚
+' + link);
+    const wa = `https://wa.me/?text=${text}`;
+    window.open(wa,'_blank');
+  }catch(e){
+    console.error(e);
+    showMessage('تعذر فتح واتساب.', true);
+  }
+}
+
+function loadFromURL(){
+  const params = new URLSearchParams(window.location.search);
+  const encodedData = params.get('data');
+  if(!encodedData) return false;
+
+  try {
+    const decodedJson = decodeBase64Unicode(decodeURIComponent(encodedData));
+    const data = JSON.parse(decodedJson);
+
+    if (!Array.isArray(data)) {
+      throw new Error('Shared data is not a valid array');
+    }
+
+    renderTable(data);
+    saveTable();
+    showMessage('تم تحميل الجدول من الرابط.');
+    return true;
+  } catch (error) {
+    console.error('Failed to load shared data:', error);
+    showMessage('رابط المشاركة غير صالح أو تالف.', true);
+    return false;
+  }
+}
+
+function runTests() {
+  const sampleArabic = JSON.stringify([["رياضيات","الأحد","8:00 ص","A101"]]);
+  const encodedArabic = encodeBase64Unicode(sampleArabic);
+  const decodedArabic = decodeBase64Unicode(encodedArabic);
+  console.assert(decodedArabic === sampleArabic, 'Unicode encode/decode test failed');
+
+  const mixedContent = JSON.stringify([["AI & برمجة <1>","الاثنين","10:30","قاعة 2"]]);
+  const encodedMixed = encodeBase64Unicode(mixedContent);
+  const decodedMixed = decodeBase64Unicode(encodedMixed);
+  console.assert(decodedMixed === mixedContent, 'Mixed content encode/decode test failed');
+
+  renderTable([["<script>","الثلاثاء","1:00","B12"]]);
+  const firstCell = document.querySelector('#tableBody td');
+  console.assert(firstCell && firstCell.textContent === '<script>', 'HTML escaping render test failed');
+
+  const sharePage = buildSharePage([["رياضيات","الأحد","8:00 ص","A101"]]);
+  const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(sharePage)}`;
+  console.assert(dataUrl.startsWith('data:text/html;charset=utf-8,'), 'Share link format test failed');
+  console.assert(decodeURIComponent(dataUrl).includes('رياضيات'), 'Arabic share page content test failed');
+
+  renderTable([]);
+}
+
+runTests();
+const loadedFromURL = loadFromURL();
+if (!loadedFromURL) {
+  loadTable();
+}
+</script>
+</body>
+</html>
